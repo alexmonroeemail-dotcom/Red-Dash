@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Red Scarf — Ops Core (GPT-5 Cloud)</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; background: #0b1220; color: #e9efff; }
+    header { background: #d21f3c; padding: 1em; color: white; }
+    main { display: grid; grid-template-columns: 2fr 1fr; gap: 1em; padding: 1em; }
+    textarea, input { width: 100%; padding: 0.5em; margin: 0.2em 0; border-radius: 6px; border: 1px solid #334; background:#0f1a33; color:#e9efff; }
+    .card { background: #0f1a33; padding: 1em; border-radius: 10px; border:1px solid #233; }
+    .out { background: #080f20; padding: 0.5em; min-height: 80px; border-radius: 8px; white-space: pre-wrap; }
+    button { padding: 0.5em 1em; border-radius: 6px; border: none; cursor: pointer; }
+    button.primary { background: #d21f3c; color: white; }
+    footer { padding: 1em; font-size: 0.9em; background: #0f1a33; color: #b9c6ef; text-align: center; }
+  </style>
+</head>
+<body>
+  <header><h1>📖 Red Scarf — Ops Core (GPT-5 Cloud)</h1></header>
+  <main>
+    <section class="card">
+      <h2>Communications Box</h2>
+      <label>Strategy & Guidelines</label>
+      <textarea id="guidelines" placeholder="Type your strategy here..."></textarea>
+      <label>Command / Request</label>
+      <textarea id="prompt" placeholder="e.g., Draft 2 outreach emails for CA & NY book clubs"></textarea>
+      <button class="primary" onclick="runTask()">Run (Cloud)</button>
+      <button onclick="clearOut()">Clear</button>
+      <h3>GPT-5 Output</h3>
+      <div class="out" id="outGPT"></div>
+      <h3>Combined Plan</h3>
+      <div class="out" id="outMerged"></div>
+      <h3>Campaign Statistics</h3>
+      <div class="out" id="stats"></div>
+    </section>
+
+    <aside class="card">
+      <h2>Gmail Helper</h2>
+      <input id="gmTo" placeholder="To: bookclub@example.org">
+      <input id="gmSub" placeholder="Subject">
+      <textarea id="gmBody" placeholder="Paste or generate email body"></textarea>
+      <button onclick="openGmail()">Open in Gmail</button>
+
+      <h2>MailSuite CSV Generator</h2>
+      <input id="msQuick" placeholder="first,last,email,state,Book Club,Note">
+      <button onclick="addRow()">Add Row</button>
+      <button onclick="clearRows()">Clear</button>
+      <div class="out" id="msPreview"></div>
+      <button onclick="downloadCSV()">Download CSV</button>
+
+      <h2>KDP Analytics</h2>
+      <input type="file" id="kdpFile" accept=".csv">
+      <div class="out" id="kdpTable"></div>
+    </aside>
+  </main>
+  <footer>Runs GPT-5 via Vercel backend. Stats update even if your computer is off.</footer>
+
+<script>
+async function runTask(){
+  const body = { 
+    guidelines: document.getElementById("guidelines").value, 
+    prompt: document.getElementById("prompt").value 
+  };
+  const res = await fetch("/api/run", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+  const data = await res.json();
+  document.getElementById("outGPT").textContent = data.output || "(no output)";
+  document.getElementById("outMerged").textContent = data.plan || "(no plan)";
+  loadStats();
+}
+function clearOut(){ document.getElementById("outGPT").textContent=""; document.getElementById("outMerged").textContent=""; }
+async function loadStats(){
+  const res = await fetch("/api/stats");
+  const data = await res.json();
+  document.getElementById("stats").textContent = JSON.stringify(data,null,2);
+}
+loadStats();
+
+// Gmail
+function openGmail(){
+  const to=document.getElementById("gmTo").value;
+  const sub=document.getElementById("gmSub").value;
+  const body=document.getElementById("gmBody").value;
+  window.open("mailto:"+encodeURIComponent(to)+"?subject="+encodeURIComponent(sub)+"&body="+encodeURIComponent(body),"_blank");
+}
+
+// MailSuite
+let msRows=[];
+function addRow(){
+  const raw=document.getElementById("msQuick").value.trim();
+  if(!raw) return;
+  const parts=raw.split(",");
+  if(parts.length<3) { alert("Need at least first,last,email"); return; }
+  msRows.push(parts);
+  renderMS();
+}
+function clearRows(){ msRows=[]; renderMS(); }
+function renderMS(){
+  if(!msRows.length){ document.getElementById("msPreview").textContent="No rows yet."; return; }
+  let out="Email,FirstName,LastName,BookClub,State,SendDate,SendTime,PersonalNote\n";
+  msRows.forEach(r=>{ out+=r.join(",")+"\n"; });
+  document.getElementById("msPreview").textContent=out;
+}
+function downloadCSV(){
+  if(!msRows.length){ alert("No data"); return; }
+  let out="Email,FirstName,LastName,BookClub,State,SendDate,SendTime,PersonalNote\n";
+  msRows.forEach(r=>{ out+=r.join(",")+"\n"; });
+  const blob=new Blob([out],{type:"text/csv"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="RedScarfContacts.csv"; a.click();
+}
+document.getElementById("kdpFile").addEventListener("change",e=>{
+  const file=e.target.files[0]; if(!file) return;
+  const rd=new FileReader(); rd.onload=()=>{
+    document.getElementById("kdpTable").textContent=rd.result.slice(0,500)+"...";
+  }; rd.readAsText(file);
+});
+</script>
+</body>
+</html>
